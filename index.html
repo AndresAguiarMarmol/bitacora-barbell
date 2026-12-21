@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.binance.com; object-src 'none'; base-uri 'none'; form-action 'self';">
+  <title>Bitácora Estrategia Barbell — Itaú &amp; Binance</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN + configuración externa (sin inline scripts) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="assets/js/tailwind-config.js"></script>
+
+  <!-- Chart.js y Lucide Icons (versiones pineadas con SRI SHA-384) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+
+  <!-- Estilos propios -->
+  <link rel="stylesheet" href="assets/css/custom.css">
+
+  <!-- Módulos de aplicación (orden estricto de dependencias) -->
+  <script src="assets/js/data.js" defer></script>
+  <script src="assets/js/security.js" defer></script>
+  <script src="assets/js/barbell.js" defer></script>
+  <script src="assets/js/main.js" defer></script>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Pantalla de bloqueo cuando la Bóveda Cifrada está cerrada -->
+  <div id="vaultLockScreen" class="vault-lock-screen" hidden>
+    <div class="surface-card max-w-md w-full p-6 space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center badge-barbell">
+          <i data-lucide="lock" class="w-5 h-5" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-ink">Bóveda Barbell Bloqueada</h1>
+          <p class="text-xs text-muted-ink">Tus datos están cifrados localmente con AES-GCM-256.</p>
+        </div>
+      </div>
+      <form id="formUnlockVault" class="space-y-4">
+        <div>
+          <label for="unlockPassphrase" class="block text-xs font-medium text-secondary-ink mb-1">PIN o Contraseña Maestra</label>
+          <input id="unlockPassphrase" type="password" autocomplete="current-password" required class="input-field w-full px-3 py-2.5 text-sm" placeholder="Ingresa tu clave de bóveda">
+        </div>
+        <p id="unlockError" class="text-xs tone-danger font-medium" role="alert" hidden></p>
+        <div class="flex items-center justify-between gap-2">
+          <button type="submit" class="btn btn-primary px-4 py-2.5 text-sm flex-1">Desbloquear Bitácora</button>
+        </div>
+      </form>
+      <p class="text-xs text-muted-ink">Si olvidaste la clave, la única forma de recuperar acceso es importar un respaldo JSON o restaurar la base (perdiendo cambios locales).</p>
+      <button type="button" id="btnEmergencyResetFromLock" class="btn btn-secondary w-full px-3 py-2 text-xs">Restaurar base sin bóveda</button>
+    </div>
+  </div>
+
+  <!-- Encabezado principal -->
+  <header class="app-header sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Identidad -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="bar-chart-3" class="w-5 h-5" aria-hidden="true"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-ink leading-tight">Bitácora Estrategia Barbell</h1>
+            <p id="headerSubtitle" class="text-xs text-muted-ink">Itaú &amp; Binance • Local-first &amp; Bóveda AES-GCM</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de precio BTC y utilidades -->
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <!-- Control precio BTC -->
+        <div class="surface-subtle flex items-center gap-1.5 rounded-xl px-2.5 py-1.5">
+          <label for="liveBtcPrice" class="text-xs text-muted-ink font-medium whitespace-nowrap">BTC (USDT):</label>
+          <input id="liveBtcPrice" type="number" step="0.01" min="1" inputmode="decimal" aria-label="Precio actual de BTC en USDT" class="num w-24 bg-transparent tone-barbell font-bold text-sm focus:outline-none text-right">
+          <button type="button" id="btnFetchBtc" class="btn btn-secondary btn-icon-sm" title="Consultar precio actual BTC/USDT en Binance" aria-label="Actualizar precio BTC desde Binance">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span class="hidden sm:inline">Live</span>
+          </button>
+        </div>
+
+        <!-- Seguridad & Visualización -->
+        <button type="button" id="btnTogglePrivacy" class="btn btn-secondary px-2.5 py-2 text-xs" aria-pressed="false" title="Ocultar o mostrar cifras sensibles">
+          <i data-lucide="eye-off" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span class="hidden sm:inline">Privacidad</span>
+        </button>
+
+        <button type="button" id="btnOpenVault" class="btn btn-secondary px-2.5 py-2 text-xs" title="Configurar Bóveda Cifrada (AES-GCM)">
+          <i data-lucide="shield" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span id="vaultBadgeLabel" class="hidden sm:inline">Bóveda</span>
+        </button>
+
+        <button type="button" id="btnToggleTheme" class="btn btn-secondary px-2.5 py-2 text-xs" aria-label="Cambiar tema claro u oscuro" title="Alternar tema Claro / Oscuro">
+          <i data-lucide="sun" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        </button>
+
+        <button type="button" id="btnPrintReport" class="btn btn-secondary px-2.5 py-2 text-xs" title="Imprimir o guardar reporte en PDF">
+          <i data-lucide="printer" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span class="hidden md:inline">PDF</span>
+        </button>
+
+        <!-- Respaldos -->
+        <button type="button" id="btnExportJson" class="btn btn-secondary px-2.5 py-2 text-xs" title="Exportar respaldo JSON (cifrado si la bóveda está activa)">
+          <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>JSON</span>
+        </button>
+
+        <button type="button" id="btnExportCsv" class="btn btn-secondary px-2.5 py-2 text-xs" title="Exportar operaciones a CSV">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>CSV</span>
+        </button>
+
+        <label class="btn btn-secondary px-2.5 py-2 text-xs" title="Importar respaldo JSON validado">
+          <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
+          <span>Importar</span>
+          <input id="inputImportJson" type="file" accept=".json,application/json" class="sr-only">
+        </label>
+
+        <button type="button" id="btnResetModal" class="btn btn-accent-outline px-3 py-2 text-xs">
+          Restaurar Base
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación por pestañas accesibles -->
+    <nav class="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Secciones de la Bitácora Barbell">
+      <div role="tablist" aria-label="Pestañas principales" class="tablist-scroller custom-scrollbar">
+        <button type="button" role="tab" id="tab-btn-resumen" data-tab="resumen" aria-selected="true" tabindex="0">Resumen</button>
+        <button type="button" role="tab" id="tab-btn-dap" data-tab="dap" aria-selected="false" tabindex="-1">Escalera DAP (1-9)</button>
+        <button type="button" role="tab" id="tab-btn-p2p" data-tab="p2p" aria-selected="false" tabindex="-1">Fondeo P2P &amp; Flujo CLP</button>
+        <button type="button" role="tab" id="tab-btn-dca" data-tab="dca" aria-selected="false" tabindex="-1">Compras DCA &amp; Reservas</button>
+        <button type="button" role="tab" id="tab-btn-preexistente" data-tab="preexistente" aria-selected="false" tabindex="-1" class="inline-flex items-center gap-1.5">
+          <span>Cartera Preexistente</span>
+          <span class="badge badge-warn text-[10px]">EXCLUIDA</span>
+        </button>
+        <button type="button" role="tab" id="tab-btn-tp" data-tab="tp" aria-selected="false" tabindex="-1">Take-Profit</button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full space-y-6">
+
+    <!-- Alerta dinámica para DAP Renovables pendientes -->
+    <div id="renewableDapBanner" class="banner-warn p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" role="status">
+      <div class="flex items-start gap-3">
+        <i data-lucide="alert-triangle" class="w-5 h-5 tone-warn shrink-0 mt-0.5" aria-hidden="true"></i>
+        <p id="renewableDapMessage" class="text-sm text-ink"></p>
+      </div>
+    </div>
+
+    <!-- TAB 1: RESUMEN -->
+    <section id="tab-resumen" role="tabpanel" aria-labelledby="tab-btn-resumen" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="summaryKpis"></div>
+
+      <!-- Gráficos -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="surface-card p-5 flex flex-col">
+          <h2 id="chartAllocationTitle" class="text-sm font-semibold text-ink mb-0.5">Asignación del Crédito Bancario</h2>
+          <p class="text-xs text-muted-ink mb-4">DAP vs. Fondeado Binance vs. Disponible Itaú vs. Ajuste</p>
+          <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+            <canvas id="chartAllocation" aria-label="Gráfico de asignación del crédito Itaú" role="img"></canvas>
+          </div>
+        </div>
+
+        <div class="surface-card p-5 flex flex-col">
+          <h2 class="text-sm font-semibold text-ink mb-0.5">Barbell vs. Cartera Preexistente (USD)</h2>
+          <p class="text-xs text-muted-ink mb-4">Separación estricta de activos en Binance</p>
+          <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+            <canvas id="chartSeparation" aria-label="Gráfico de separación Barbell versus Cartera Preexistente" role="img"></canvas>
+          </div>
+        </div>
+
+        <div class="surface-card p-5 flex flex-col">
+          <h2 class="text-sm font-semibold text-ink mb-0.5">Progreso de Fondeo P2P (CLP)</h2>
+          <p class="text-xs text-muted-ink mb-4">Ejecutado vs. Pendiente para BTC Spot</p>
+          <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+            <canvas id="chartFunding" aria-label="Gráfico de progreso de fondeo P2P" role="img"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Posición Activa Barbell -->
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 id="caption-barbell-overview" class="text-base font-bold text-ink">Posición Activa Estrategia Barbell (Binance)</h2>
+            <p class="text-xs text-muted-ink">Excluye completamente BTC en Earn, SOL y XRP preexistentes.</p>
+          </div>
+          <span class="badge badge-barbell">Aislado del resto de la cuenta</span>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-barbell-overview">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-5 py-3 text-left">Activo</th>
+                <th scope="col" class="px-5 py-3 text-left">Ubicación</th>
+                <th scope="col" class="px-5 py-3 text-right">Cantidad exacta</th>
+                <th scope="col" class="px-5 py-3 text-right">Costo / TC promedio</th>
+                <th scope="col" class="px-5 py-3 text-right">Valor actual (USDT)</th>
+                <th scope="col" class="px-5 py-3 text-right">PnL flotante Barbell</th>
+              </tr>
+            </thead>
+            <tbody id="barbellOverviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ESCALERA DAP -->
+    <section id="tab-dap" role="tabpanel" aria-labelledby="tab-btn-dap" class="space-y-6" hidden>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dapKpis"></div>
+
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline">
+          <h2 id="caption-dap-table" class="text-base font-bold text-ink">Escalera de Depósitos a Plazo — DAP 1 al 9</h2>
+          <p id="dapSubtitle" class="text-xs text-muted-ink">Cubre las primeras 9 cuotas post-gracia del crédito.</p>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-dap-table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-4 py-3 text-left">Depósito</th>
+                <th scope="col" class="px-4 py-3 text-left">Inicio</th>
+                <th scope="col" class="px-4 py-3 text-left">Vencimiento</th>
+                <th scope="col" class="px-4 py-3 text-right">Capital (CLP)</th>
+                <th scope="col" class="px-4 py-3 text-right">Ganancia (CLP)</th>
+                <th scope="col" class="px-4 py-3 text-right">Final (CLP)</th>
+                <th scope="col" class="px-4 py-3 text-right">Excedente</th>
+                <th scope="col" class="px-4 py-3 text-right">Tasa mens.</th>
+                <th scope="col" class="px-4 py-3 text-center">Tipo / Estado</th>
+                <th scope="col" class="no-print px-4 py-3 text-center">Gestión</th>
+              </tr>
+            </thead>
+            <tbody id="dapTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FONDEO P2P & FLUJO CLP -->
+    <section id="tab-p2p" role="tabpanel" aria-labelledby="tab-btn-p2p" class="space-y-6" hidden>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="surface-card p-5 space-y-4">
+          <h2 class="text-base font-bold text-ink">Flujo en Cuenta Bancaria</h2>
+          <div id="itauFlowSummary" class="space-y-2.5 text-sm"></div>
+        </div>
+
+        <div class="no-print lg:col-span-2 surface-card p-5">
+          <h2 class="text-base font-bold text-ink mb-1">Registrar nueva compra P2P (USDT)</h2>
+          <p class="text-xs text-muted-ink mb-4">Se descuenta automáticamente del saldo Itaú planificado y se suma a tu caja USDT Earn Barbell.</p>
+          <form id="formAddP2P" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label for="p2pLabel" class="block text-xs text-muted-ink mb-1">Etiqueta / Tramo</label>
+              <input type="text" id="p2pLabel" required maxlength="80" placeholder="Ej: Día 4" class="input-field w-full px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label for="p2pClp" class="block text-xs text-muted-ink mb-1">Monto CLP</label>
+              <input type="number" id="p2pClp" required min="1" step="1" placeholder="1000000" class="input-field num w-full px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label for="p2pUsdt" class="block text-xs text-muted-ink mb-1">USDT recibidos</label>
+              <input type="number" id="p2pUsdt" required min="0.01" step="0.01" placeholder="1000.00" class="input-field num w-full px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label for="p2pDetail" class="block text-xs text-muted-ink mb-1">Detalle / Orden (opc.)</label>
+              <input type="text" id="p2pDetail" maxlength="160" placeholder="Contraparte • Orden..." class="input-field w-full px-3 py-2 text-sm">
+            </div>
+            <div class="flex items-end">
+              <button type="submit" class="btn btn-primary w-full py-2 px-4 text-sm">+ Agregar P2P</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline">
+          <h2 id="caption-p2p-table" class="text-base font-bold text-ink">Historial Fondeo P2P y Tramos Restantes</h2>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-p2p-table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-5 py-3 text-left">Tramo</th>
+                <th scope="col" class="px-5 py-3 text-left">Fecha / Detalle</th>
+                <th scope="col" class="px-5 py-3 text-right">Monto (CLP)</th>
+                <th scope="col" class="px-5 py-3 text-right">USDT</th>
+                <th scope="col" class="px-5 py-3 text-right">Tasa CLP/USDT</th>
+                <th scope="col" class="px-5 py-3 text-center">Estado</th>
+                <th scope="col" class="no-print px-4 py-3 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="p2pTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPRAS DCA & RESERVAS -->
+    <section id="tab-dca" role="tabpanel" aria-labelledby="tab-btn-dca" class="space-y-6" hidden>
+      <div class="no-print surface-card p-5">
+        <h2 class="text-base font-bold text-ink mb-1">Registrar compra de BTC Spot (Barbell)</h2>
+        <p class="text-xs text-muted-ink mb-4">Elige si corresponde a un tramo <strong>DCA</strong> (descuenta USDT Earn) o a una <strong>Reserva en Caída</strong> (descuenta USDT Spot bloqueado y actualiza la orden límite).</p>
+        <form id="formAddBtc" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label for="btcKind" class="block text-xs text-muted-ink mb-1">Tipo de operación</label>
+            <select id="btcKind" class="input-field w-full px-3 py-2 text-sm">
+              <option value="dca">DCA Escalonado (desde Earn)</option>
+              <option value="dip">Reserva en Caída (desde Spot bloqueado)</option>
+            </select>
+          </div>
+          <div id="btcDipSelectWrap" hidden>
+            <label for="btcDipId" class="block text-xs text-muted-ink mb-1">Nivel de caída asociado</label>
+            <select id="btcDipId" class="input-field w-full px-3 py-2 text-sm">
+              <option value="dip-5">-5 % (Nivel 1)</option>
+              <option value="dip-10">-10 % (Nivel 2)</option>
+              <option value="dip-15">-15 % (Nivel 3)</option>
+            </select>
+          </div>
+          <div>
+            <label for="btcLabel" class="block text-xs text-muted-ink mb-1">Etiqueta / Tramo</label>
+            <input type="text" id="btcLabel" required maxlength="80" placeholder="Ej: Tramo 3 DCA" class="input-field w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="btcUsdt" class="block text-xs text-muted-ink mb-1">USDT invertidos</label>
+            <input type="number" id="btcUsdt" required min="0.01" step="0.01" placeholder="1000.00" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="btcPrice" class="block text-xs text-muted-ink mb-1">Precio ejecución (USDT)</label>
+            <input type="number" id="btcPrice" required min="0.01" step="0.01" placeholder="50000.00" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="btcNet" class="block text-xs text-muted-ink mb-1">BTC neto recibido</label>
+            <input type="number" id="btcNet" required min="0.00000001" step="0.00000001" placeholder="0.01998000" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="btcFee" class="block text-xs text-muted-ink mb-1">Comisión BTC (opc.)</label>
+            <input type="number" id="btcFee" min="0" step="0.00000001" placeholder="0.00002000" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+          <div class="flex items-end">
+            <button type="submit" class="btn btn-primary w-full py-2 px-4 text-sm">+ Registrar BTC</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="surface-card overflow-hidden">
+          <div class="p-5 border-b border-hairline">
+            <h2 id="caption-dca-table" class="text-base font-bold text-ink">Calendario Escalonado 15 Días (70% DCA)</h2>
+            <p class="text-xs text-muted-ink">5 tramos de 14% distribuidos cada 3 días.</p>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-dca-table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="px-4 py-3 text-left">Tramo</th>
+                  <th scope="col" class="px-4 py-3 text-left">Fecha</th>
+                  <th scope="col" class="px-4 py-3 text-right">USDT</th>
+                  <th scope="col" class="px-4 py-3 text-right">BTC neto</th>
+                  <th scope="col" class="px-4 py-3 text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody id="dcaTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="surface-card overflow-hidden">
+          <div class="p-5 border-b border-hairline">
+            <h2 id="caption-dip-table" class="text-base font-bold text-ink">Reserva Oportunista en Caídas (30%)</h2>
+            <p id="dipSubtitle" class="text-xs text-muted-ink">Órdenes límite escalonadas (-5%, -10%, -15%) sobre precio de entrada.</p>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-dip-table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="px-4 py-3 text-left">Nivel</th>
+                  <th scope="col" class="px-4 py-3 text-right">Precio límite</th>
+                  <th scope="col" class="px-4 py-3 text-right">USDT asig.</th>
+                  <th scope="col" class="px-4 py-3 text-right">% total</th>
+                  <th scope="col" class="px-4 py-3 text-center">Estado</th>
+                  <th scope="col" class="no-print px-3 py-3 text-center">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="dipTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial completo de compras BTC ejecutadas -->
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline">
+          <h2 id="caption-btc-history" class="text-base font-bold text-ink">Historial de Compras BTC Spot Ejecutadas</h2>
+          <p class="text-xs text-muted-ink">Incluye tramos DCA y reservas en caídas con su comisión exacta.</p>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-btc-history">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-4 py-3 text-left">Etiqueta</th>
+                <th scope="col" class="px-4 py-3 text-left">Tipo</th>
+                <th scope="col" class="px-4 py-3 text-left">Fecha</th>
+                <th scope="col" class="px-4 py-3 text-right">USDT</th>
+                <th scope="col" class="px-4 py-3 text-right">Precio ejec.</th>
+                <th scope="col" class="px-4 py-3 text-right">Comisión BTC</th>
+                <th scope="col" class="px-4 py-3 text-right">BTC neto</th>
+                <th scope="col" class="no-print px-4 py-3 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="btcHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CARTERA PREEXISTENTE -->
+    <section id="tab-preexistente" role="tabpanel" aria-labelledby="tab-btn-preexistente" class="space-y-6" hidden>
+      <div class="banner-warn p-5 flex items-start gap-3">
+        <span class="badge badge-warn mt-0.5">EXCLUIDA</span>
+        <p class="text-sm text-ink">
+          Estos activos los tenías en Binance <strong>antes</strong> de iniciar la Estrategia Barbell. Se muestran aquí solo como referencia visual de tu cuenta global, pero <strong>NO se mezclan</strong> con el precio promedio, PnL ni las metas de salida del crédito Itaú.
+        </p>
+      </div>
+
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 id="caption-pre-table" class="text-base font-bold text-ink">Activos Preexistentes en Binance</h2>
+            <p class="text-xs text-muted-ink">Referencia visual aislada del capital de la Estrategia Barbell.</p>
+          </div>
+          <div class="text-left sm:text-right">
+            <div class="text-xs text-muted-ink">Total Cartera Previa (Ref.)</div>
+            <div id="preTotalUsd" class="text-lg font-bold tone-warn num sensitive-value">$0.00 USD</div>
+          </div>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-pre-table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-5 py-3 text-left">Activo</th>
+                <th scope="col" class="px-5 py-3 text-left">Ubicación</th>
+                <th scope="col" class="px-5 py-3 text-right">Cantidad</th>
+                <th scope="col" class="px-5 py-3 text-right">Precio ref. (USD)</th>
+                <th scope="col" class="px-5 py-3 text-right">Costo ref. (USD)</th>
+                <th scope="col" class="px-5 py-3 text-right">Valor ref. (USD)</th>
+                <th scope="col" class="px-5 py-3 text-right">PnL flotante</th>
+              </tr>
+            </thead>
+            <tbody id="preTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: TAKE-PROFIT -->
+    <section id="tab-tp" role="tabpanel" aria-labelledby="tab-btn-tp" class="space-y-6" hidden>
+      <div class="surface-card overflow-hidden">
+        <div class="p-5 border-b border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 id="caption-tp-table" class="text-base font-bold text-ink">Escalera Take-Profit (5 Hitos × 20%)</h2>
+            <p class="text-xs text-muted-ink">
+              Calculada dinámicamente sobre tu precio promedio efectivo neto Barbell:
+              <strong id="tpBasePrice" class="tone-barbell num sensitive-value">$0.00 USDT</strong>
+            </p>
+          </div>
+          <div class="text-xs text-muted-ink">
+            Ingreso total proyectado: <strong id="tpTotalProjected" class="text-ink num sensitive-value">$0.00</strong>
+          </div>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="caption-tp-table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" class="px-5 py-3 text-left">Hito</th>
+                <th scope="col" class="px-5 py-3 text-right">Objetivo (%)</th>
+                <th scope="col" class="px-5 py-3 text-right">Precio objetivo (USDT)</th>
+                <th scope="col" class="px-5 py-3 text-right">% posición a vender</th>
+                <th scope="col" class="px-5 py-3 text-right">BTC a vender (actual)</th>
+                <th scope="col" class="px-5 py-3 text-right">Ingreso estimado (USDT)</th>
+              </tr>
+            </thead>
+            <tbody id="tpTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pie de página institucional obligatorio -->
+  <footer class="app-footer py-4 px-4">
+    <p>Análisis/Diseño de Andrés Aguiar | Santiago de Chile • Bitácora Estrategia Barbell (Datos locales en tu navegador)</p>
+  </footer>
+
+  <!-- Región accesible de notificaciones Toast -->
+  <div id="toastRegion" class="toast-region" role="region" aria-label="Notificaciones" aria-live="polite"></div>
+
+  <!-- MODAL 1: Restaurar Base (<dialog> nativo sin role redundante) -->
+  <dialog id="resetModal" class="app-dialog" aria-labelledby="resetModalTitle" closedby="any">
+    <div class="p-6 space-y-4">
+      <h1 id="resetModalTitle" class="text-lg font-bold text-ink">¿Restaurar Plantilla Demo Base?</h1>
+      <p class="text-sm text-secondary-ink">
+        Esto reemplazará los datos actuales en este navegador por la <strong>Plantilla Demo</strong> (sin datos personales). Si deseas cargar tu cartera real, utiliza el botón <strong>Importar</strong> con tu archivo JSON local o cifrado.
+      </p>
+      <form method="dialog" class="flex justify-end gap-2 pt-2">
+        <button type="submit" value="cancel" autofocus class="btn btn-secondary px-4 py-2 text-sm">Cancelar</button>
+        <button type="submit" value="confirm" class="btn btn-primary px-4 py-2 text-sm">Sí, restaurar</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL 2: Confirmar Eliminación (<dialog> nativo) -->
+  <dialog id="confirmDeleteModal" class="app-dialog" aria-labelledby="deleteModalTitle" closedby="any">
+    <div class="p-6 space-y-4">
+      <h1 id="deleteModalTitle" class="text-lg font-bold text-ink">¿Eliminar registro?</h1>
+      <p id="deleteModalDesc" class="text-sm text-secondary-ink"></p>
+      <form method="dialog" class="flex justify-end gap-2 pt-2">
+        <button type="submit" value="cancel" autofocus class="btn btn-secondary px-4 py-2 text-sm">Cancelar</button>
+        <button type="submit" value="delete" class="btn btn-danger px-4 py-2 text-sm">Eliminar</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL 3: Editar Registro P2P (<dialog> nativo) -->
+  <dialog id="editP2PModal" class="app-dialog" aria-labelledby="editP2PTitle" closedby="closerequest">
+    <div class="p-6 space-y-4">
+      <h1 id="editP2PTitle" class="text-lg font-bold text-ink">Editar registro P2P</h1>
+      <form id="formEditP2P" class="space-y-3">
+        <input type="hidden" id="editP2PId">
+        <div>
+          <label for="editP2PLabel" class="block text-xs text-muted-ink mb-1">Etiqueta / Tramo</label>
+          <input type="text" id="editP2PLabel" required maxlength="80" class="input-field w-full px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="editP2PClp" class="block text-xs text-muted-ink mb-1">Monto CLP</label>
+            <input type="number" id="editP2PClp" required min="1" step="1" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="editP2PUsdt" class="block text-xs text-muted-ink mb-1">USDT recibidos</label>
+            <input type="number" id="editP2PUsdt" required min="0.01" step="0.01" class="input-field num w-full px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div>
+          <label for="editP2PDetail" class="block text-xs text-muted-ink mb-1">Detalle / Orden</label>
+          <input type="text" id="editP2PDetail" maxlength="160" class="input-field w-full px-3 py-2 text-sm">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelEditP2P" class="btn btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button type="submit" class="btn btn-primary px-4 py-2 text-sm">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL 4: Bóveda de Seguridad Cifrada (<dialog> nativo) -->
+  <dialog id="vaultModal" class="app-dialog" aria-labelledby="vaultModalTitle" closedby="any">
+    <div class="p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h1 id="vaultModalTitle" class="text-lg font-bold text-ink">Bóveda Cifrada (AES-GCM-256)</h1>
+        <span id="vaultModalStatusBadge" class="badge badge-neutral">Desactivada</span>
+      </div>
+      <p id="vaultCryptoWarning" class="text-xs tone-warn font-medium" hidden>
+        Web Crypto API requiere un contexto seguro (https:// o http://localhost). Abre la app en servidor local para activar el cifrado.
+      </p>
+      <p class="text-xs text-secondary-ink">
+        Cuando está activa, tus datos en este navegador y los respaldos JSON exportados se cifran localmente con tu clave (PBKDF2-SHA256, 210.000 iteraciones).
+      </p>
+
+      <form id="formVaultConfig" class="space-y-3">
+        <div>
+          <label for="vaultPassphrase" class="block text-xs text-muted-ink mb-1">PIN o Contraseña (mín. 6 caracteres)</label>
+          <input type="password" id="vaultPassphrase" minlength="6" autocomplete="new-password" class="input-field w-full px-3 py-2 text-sm" placeholder="Nueva clave de bóveda">
+        </div>
+        <div>
+          <label for="vaultPassphraseConfirm" class="block text-xs text-muted-ink mb-1">Confirmar PIN o Contraseña</label>
+          <input type="password" id="vaultPassphraseConfirm" minlength="6" autocomplete="new-password" class="input-field w-full px-3 py-2 text-sm" placeholder="Repite tu clave">
+        </div>
+        <div>
+          <label for="vaultAutoLock" class="block text-xs text-muted-ink mb-1">Auto-bloqueo por inactividad</label>
+          <select id="vaultAutoLock" class="input-field w-full px-3 py-2 text-sm">
+            <option value="5">5 minutos</option>
+            <option value="10" selected>10 minutos</option>
+            <option value="15">15 minutos</option>
+            <option value="30">30 minutos</option>
+            <option value="0">Desactivado</option>
+          </select>
+        </div>
+        <p id="vaultFormError" class="text-xs tone-danger font-medium" role="alert" hidden></p>
+        <div class="flex flex-wrap justify-end gap-2 pt-2">
+          <button type="button" id="btnLockNow" class="btn btn-secondary px-3 py-2 text-xs" hidden>Bloquear ahora</button>
+          <button type="button" id="btnDisableVault" class="btn btn-danger px-3 py-2 text-xs" hidden>Desactivar bóveda</button>
+          <button type="button" id="btnCloseVaultModal" class="btn btn-secondary px-4 py-2 text-sm">Cerrar</button>
+          <button type="submit" id="btnSaveVault" class="btn btn-primary px-4 py-2 text-sm">Activar / Actualizar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL 5: Contraseña para Importar Respaldo Cifrado -->
+  <dialog id="importDecryptModal" class="app-dialog" aria-labelledby="importDecryptTitle" closedby="closerequest">
+    <div class="p-6 space-y-4">
+      <h1 id="importDecryptTitle" class="text-lg font-bold text-ink">Respaldo JSON Cifrado</h1>
+      <p class="text-sm text-secondary-ink">Este archivo está protegido con bóveda Barbell. Ingresa su contraseña para descifrarlo y validarlo.</p>
+      <form id="formImportDecrypt" class="space-y-3">
+        <div>
+          <label for="importDecryptPass" class="block text-xs text-muted-ink mb-1">Contraseña del respaldo</label>
+          <input type="password" id="importDecryptPass" required class="input-field w-full px-3 py-2 text-sm">
+        </div>
+        <p id="importDecryptError" class="text-xs tone-danger font-medium" role="alert" hidden></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelImportDecrypt" class="btn btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button type="submit" class="btn btn-primary px-4 py-2 text-sm">Descifrar e Importar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+</body>
+</html>
