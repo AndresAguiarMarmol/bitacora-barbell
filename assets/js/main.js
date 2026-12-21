@@ -30,6 +30,8 @@
   let cloudUnsub = null;
   let cloudSaveTimer = null;
   let lastCloudUpdatedAt = 0;
+  let lastCloudDocBytes = 0;
+  let lastCloudErrorMsg = '';
   let pendingConflictCloudDoc = null;
   let pendingCloudUploadAfterVault = false;
   const clientId = `web-${Math.random().toString(36).slice(2, 10)}`;
@@ -193,19 +195,24 @@
         nowMs,
       });
       lastCloudUpdatedAt = nowMs;
+      lastCloudDocBytes = cloudDoc.vault.ciphertext.length;
+      lastCloudErrorMsg = '';
       await cloudClient.writeStateDoc(currentUser.uid, cloudDoc);
       SEC.safeStorageSet(window.localStorage, DATA.STORAGE_KEY, JSON.stringify(envelope));
       writeCloudMeta({ uid: currentUser.uid, updatedAt: nowMs, dirty: false });
       setCloudSyncPill('synced');
       updateAuthModalUi();
       return true;
-    } catch (_err) {
+    } catch (err) {
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const errCode = (err && (err.code || err.message)) || 'desconocido';
+      lastCloudErrorMsg = `Error al guardar en Firestore: ${errCode}`;
       setCloudSyncPill(isOffline ? 'offline' : 'error');
+      updateAuthModalUi();
       showToast(
         isOffline
           ? 'Sin conexión: cambios guardados cifrados localmente.'
-          : 'No se pudo sincronizar con Firestore. Revisa tu conexión o permisos.',
+          : `No se pudo sincronizar con Firestore (${errCode}).`,
         'warn'
       );
       return false;
@@ -1212,10 +1219,28 @@
       if (signedInView) signedInView.hidden = false;
       if (emailEl) emailEl.textContent = currentUser.email || currentUser.uid;
       if (detailEl) {
-        detailEl.textContent =
-          lastCloudUpdatedAt > 0
-            ? `Última sincronización E2EE: ${new Date(lastCloudUpdatedAt).toLocaleString('es-CL')}`
-            : 'Sin respaldo cifrado subido todavía a Firestore.';
+        if (lastCloudUpdatedAt > 0) {
+          const kb = lastCloudDocBytes > 0 ? ` • ${(lastCloudDocBytes / 1024).toFixed(1)} KB cifrados` : '';
+          detailEl.textContent = `Firestore: actualizado el ${new Date(lastCloudUpdatedAt).toLocaleString('es-CL')}${kb}`;
+        } else {
+          detailEl.textContent = 'Firestore: vacío (aún no hay respaldo cifrado subido para esta cuenta).';
+        }
+      }
+      const localSummaryEl = document.getElementById('authLocalStateSummary');
+      if (localSummaryEl) {
+        const isDemo =
+          state.loanLiquidClp === DATA.BARBELL_BASE_STATE.loanLiquidClp &&
+          state.p2pRecords.length === DATA.BARBELL_BASE_STATE.p2pRecords.length &&
+          state.daps[4] &&
+          state.daps[4].doc === 'demo-doc-005';
+        localSummaryEl.textContent = isDemo
+          ? `En pantalla: Plantilla Demo (Crédito ${LOGIC.formatClp(state.loanLiquidClp)})`
+          : `En pantalla: Datos propios (Crédito ${LOGIC.formatClp(state.loanLiquidClp)} • ${state.p2pRecords.length} P2P • ${state.btcPurchases.length} BTC)`;
+      }
+      const lastErrEl = document.getElementById('authLastError');
+      if (lastErrEl) {
+        lastErrEl.textContent = lastCloudErrorMsg;
+        lastErrEl.hidden = !lastCloudErrorMsg;
       }
       if (needsVault) needsVault.hidden = Boolean(activeVaultPassphrase);
     } else {
@@ -1235,6 +1260,8 @@
 
   async function applyRemoteCloudDoc(cloudDoc, { silent = false } = {}) {
     lastCloudUpdatedAt = cloudDoc.updatedAt;
+    lastCloudDocBytes = cloudDoc.vault && cloudDoc.vault.ciphertext ? cloudDoc.vault.ciphertext.length : 0;
+    lastCloudErrorMsg = '';
     SEC.safeStorageSet(window.localStorage, DATA.STORAGE_KEY, JSON.stringify(cloudDoc.vault));
     writeCloudMeta({
       uid: currentUser ? currentUser.uid : null,
@@ -1302,10 +1329,13 @@
         showToast('Datos descargados desde Firebase. Ingresa tu PIN de Bóveda para descifrarlos.');
       }
       return true;
-    } catch (_err) {
+    } catch (err) {
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const errCode = (err && (err.code || err.message)) || 'desconocido';
+      lastCloudErrorMsg = `Error al leer Firestore: ${errCode}`;
       setCloudSyncPill(isOffline ? 'offline' : 'error');
-      if (showFeedback) showToast('Error al leer desde Firebase. Verifica tu conexión.', 'error');
+      updateAuthModalUi();
+      if (showFeedback) showToast(`Error al leer desde Firebase (${errCode}).`, 'error');
       return false;
     }
   }
@@ -1437,10 +1467,13 @@
         }
         startCloudSubscription(currentUser.uid);
       }
-    } catch (_err) {
+    } catch (err) {
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const errCode = (err && (err.code || err.message)) || 'desconocido';
+      lastCloudErrorMsg = `Error inicial de Firestore: ${errCode}`;
       setCloudSyncPill(isOffline ? 'offline' : 'error');
-      showToast('No se pudo leer el estado remoto en Firebase. Operando localmente.', 'warn');
+      updateAuthModalUi();
+      showToast(`No se pudo leer Firebase (${errCode}). Operando localmente.`, 'warn');
     }
   }
 
@@ -1548,9 +1581,25 @@
           return;
         }
         state = validated.state;
-        await persistState();
+        writeCloudMeta({ dirty: true });
         renderAll();
-        showToast('Respaldo JSON validado e importado correctamente.');
+        if (currentUser && !activeVaultPassphrase) {
+          await persistState({ skipCloud: true, markDirty: true });
+          promptVaultForCloudUpload();
+          showToast(
+            'Respaldo importado. Define tu clave de Bóveda E2EE para subir tus datos reales a Firebase.',
+            'warn'
+          );
+        } else if (currentUser && activeVaultPassphrase) {
+          await persistState({ skipCloud: true, markDirty: true });
+          const ok = await pushStateToCloudNow();
+          if (ok) {
+            showToast('Respaldo JSON importado, cifrado y guardado en Firebase Firestore ✓.');
+          }
+        } else {
+          await persistState();
+          showToast('Respaldo JSON validado e importado correctamente.');
+        }
       };
       reader.readAsText(file);
     });

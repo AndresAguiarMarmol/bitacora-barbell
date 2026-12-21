@@ -61,6 +61,11 @@ Definida en `assets/js/data.js` con una **Plantilla Demo sin PII** (para desplie
 
 ## 3. Historial de cambios
 
+### 2026-12-21 — Diagnóstico en vivo de Firestore y sincronización inmediata en botón Importar (v2.3)
+- Corregido el flujo del botón **Importar** del encabezado (`inputImportJson`): si el usuario ya inició sesión en Firebase, solicita el PIN E2EE si falta y sube inmediatamente el respaldo importado a Firestore (`pushStateToCloudNow`) en lugar de quedar solo en local.
+- Añadido panel de diagnóstico en vivo dentro del modal **Cuenta** mostrando estado en pantalla (`Plantilla Demo` vs `Datos propios`), estado real de Firestore (fecha + tamaño cifrado en KB o vacío) y código exacto del último error Firebase si ocurre.
+- Actualizada versión visible (`v2.3 E2EE`) y cache-busting `?v=20261221b` en `index.html`; 21/21 pruebas en verde.
+
 ### 2026-12-21 — Corrección de sincronización móvil E2EE y protección anti-sobrescritura Demo
 - Persistidos metadatos no sensibles (`barbell_cloud_meta`: `{ uid, updatedAt, dirty }`) para distinguir caché remota frente a ediciones offline reales y asegurar que la nube siempre mande al recargar o cambiar de dispositivo.
 - Blindado el guardado de clave en Bóveda (`formVaultConfig`) para verificar antes si existe un documento cifrado en Firestore y descifrarlo en lugar de sobrescribirlo con la Plantilla Demo.

@@ -22,15 +22,15 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
   <!-- Estilos propios -->
-  <link rel="stylesheet" href="assets/css/custom.css?v=20261221">
+  <link rel="stylesheet" href="assets/css/custom.css?v=20261221b">
 
   <!-- Módulos de aplicación (orden estricto de dependencias) -->
-  <script src="assets/js/data.js?v=20261221" defer></script>
-  <script src="assets/js/security.js?v=20261221" defer></script>
-  <script src="assets/js/barbell.js?v=20261221" defer></script>
-  <script src="assets/js/firebase-config.js?v=20261221" defer></script>
-  <script src="assets/js/cloud-sync.js?v=20261221" defer></script>
-  <script src="assets/js/main.js?v=20261221" defer></script>
+  <script src="assets/js/data.js?v=20261221b" defer></script>
+  <script src="assets/js/security.js?v=20261221b" defer></script>
+  <script src="assets/js/barbell.js?v=20261221b" defer></script>
+  <script src="assets/js/firebase-config.js?v=20261221b" defer></script>
+  <script src="assets/js/cloud-sync.js?v=20261221b" defer></script>
+  <script src="assets/js/main.js?v=20261221b" defer></script>
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -506,7 +506,7 @@
 
   <!-- Pie de página institucional obligatorio -->
   <footer class="app-footer py-4 px-4">
-    <p>Análisis/Diseño de Andrés Aguiar | Santiago de Chile • Bitácora Estrategia Barbell (Datos locales en tu navegador)</p>
+    <p>Análisis/Diseño de Andrés Aguiar | Santiago de Chile • Bitácora Estrategia Barbell (v2.3 E2EE)</p>
   </footer>
 
   <!-- Región accesible de notificaciones Toast -->
@@ -673,10 +673,12 @@
 
       <!-- Vista con sesión iniciada -->
       <div id="authSignedInView" class="space-y-4" hidden>
-        <div class="surface-subtle rounded-xl p-3.5 space-y-1">
+        <div class="surface-subtle rounded-xl p-3.5 space-y-1.5">
           <div class="text-xs text-muted-ink">Cuenta conectada</div>
           <div id="authUserEmail" class="text-sm font-semibold text-ink break-all"></div>
-          <div id="authCloudDetail" class="text-xs text-muted-ink"></div>
+          <div id="authCloudDetail" class="text-xs text-secondary-ink"></div>
+          <div id="authLocalStateSummary" class="text-xs text-muted-ink"></div>
+          <div id="authLastError" class="text-xs tone-danger font-medium" hidden></div>
         </div>
 
         <div id="authNeedsVaultNotice" class="banner-warn p-3 text-xs text-ink" hidden>
