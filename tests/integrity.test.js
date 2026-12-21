@@ -24,6 +24,8 @@ test('RF-15: cero sinks DOM peligrosos (innerHTML, outerHTML, document.write, ev
     'assets/js/data.js',
     'assets/js/security.js',
     'assets/js/barbell.js',
+    'assets/js/firebase-config.js',
+    'assets/js/cloud-sync.js',
     'assets/js/main.js',
     'assets/js/tailwind-config.js',
   ];
@@ -50,8 +52,12 @@ test('Seguridad HTML: CSP sin scripts inline, referrer no-referrer y SRI SHA-384
 test('RNF-1, RNF-5: modales <dialog> nativos sin ARIA redundante, pestañas ARIA, color-scheme y footer oficial', () => {
   const htmlNoComments = html.replace(/<!--[\s\S]*?-->/g, '');
   const dialogs = htmlNoComments.match(/<dialog\b/g) || [];
-  assert.equal(dialogs.length, 5);
+  assert.equal(dialogs.length, 7);
   assert.doesNotMatch(htmlNoComments, /role=["']dialog["']|aria-modal=/);
+  assert.ok(fs.existsSync(path.join(ROOT, 'firestore.rules')), 'firestore.rules debe existir');
+  const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  assert.match(rulesText, /encrypted\s+is\s+bool\s*&&\s*[\s\S]*encrypted\s*==\s*true/);
+  assert.match(rulesText, /request\.auth\.uid\s*==\s*userId/);
   assert.match(html, /role="tablist"/);
   assert.equal((html.match(/role="tab"/g) || []).length, 6);
   assert.equal((html.match(/role="tabpanel"/g) || []).length, 6);
@@ -71,12 +77,19 @@ test('Privacidad Zero-PII: ningún archivo publicado contiene identificadores ba
     'assets/js/data.js',
     'assets/js/barbell.js',
     'assets/js/security.js',
+    'assets/js/firebase-config.js',
+    'assets/js/cloud-sync.js',
     'assets/js/main.js',
     'assets/js/tailwind-config.js',
     'assets/css/custom.css',
+    'firestore.rules',
+    'firebase.json',
     'specs/001-bitacora-barbell/spec.md',
     'specs/001-bitacora-barbell/plan.md',
     'specs/001-bitacora-barbell/tasks.md',
+    'specs/002-migracion-firebase/spec.md',
+    'specs/002-migracion-firebase/plan.md',
+    'specs/002-migracion-firebase/tasks.md',
   ];
   // Patrones ofuscados para detectar fugas accidentales de cuentas/órdenes personales sin exponerlos
   const forbiddenPatterns = [

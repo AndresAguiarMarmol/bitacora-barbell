@@ -6,12 +6,14 @@ Aplicación web **local-first** (sin compilación ni backend) para gestionar, au
 
 ---
 
-## Cómo usar con tus datos reales de forma segura
+## Cómo migrar tus datos reales a Firebase (Zero-Knowledge E2EE)
 
-1. Abre la aplicación publicada por HTTPS en **GitHub Pages** (`https://andresaguiarmarmol.github.io/bitacora-barbell/`).
-2. Pulsa **Importar** y selecciona tu respaldo local (`*.backup.json`, excluido de Git en `.gitignore`).
-3. Pulsa **Bóveda**, configura una clave maestra (mín. 6 caracteres) y el tiempo de auto-bloqueo.
-4. A partir de ese momento, tu estado en `localStorage` y cada nuevo **Exportar JSON** quedan cifrados localmente con **AES-GCM-256 + PBKDF2-SHA256**.
+1. Abre la aplicación publicada por HTTPS en **GitHub Pages**: https://andresaguiarmarmol.github.io/bitacora-barbell/
+2. En Firebase Console (`Authentication > Settings > Authorized domains` del proyecto `bitacora-barbell-app`), verifica que figure el dominio `andresaguiarmarmol.github.io` para habilitar Google Sign-In.
+3. En la barra superior pulsa **Nube** e inicia sesión con **Google** o **Correo/Contraseña**.
+4. Dentro del modal **Cuenta**, pulsa **Migrar archivo JSON local directamente a Firebase** y selecciona tu respaldo local (`*.backup.json`, excluido de Git en `.gitignore`).
+5. Configura tu clave maestra de **Bóveda** (mín. 6 caracteres). Tus datos se cifran localmente con **AES-GCM-256 + PBKDF2-SHA256** antes de subirse a `users/{uid}/barbell/state` en Cloud Firestore (`firestore.rules` rechaza cualquier dato sin cifrar).
+6. En cualquier otro dispositivo (celular o PC), inicia sesión con tu misma cuenta y desbloquea la bóveda con tu clave maestra para sincronizar en tiempo real.
 
 ---
 

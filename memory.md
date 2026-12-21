@@ -31,6 +31,14 @@ Definida en `assets/js/data.js` con una **Plantilla Demo sin PII** (para desplie
 - `dipReserves[]`: 3 órdenes límite oportunistas `-5%`, `-10%`, `-15%`
 - `preexisting[]`: Cartera Preexistente estrictamente excluida (`BTC`, `SOL`, `XRP`)
 
+### C. Persistencia en la Nube (Firebase Auth + Cloud Firestore E2EE)
+- **Proyecto Firebase:** `bitacora-barbell-app` (Web App `1:464542084457:web:ce07798d3897456f6021f8`).
+- **Base de datos:** Cloud Firestore Standard Edition `(default)` en `southamerica-west1`.
+- **Ruta del documento por usuario:** `users/{uid}/barbell/state`
+- **Estructura obligatoria (exigida en `firestore.rules`):**
+  `{ encrypted: true, schemaVersion: 2, updatedAt: <int ms>, clientId: <string>, vault: { format: "barbell-vault-v1", version: 1, kdf: "PBKDF2-SHA256", iterations: 210000, salt, iv, ciphertext } }`.
+- **Proveedores de Auth activos:** Google Sign-In + Email/Password (aislamiento estricto `request.auth.uid == userId`).
+
 ---
 
 ## 2. Decisiones vigentes
@@ -50,6 +58,12 @@ Definida en `assets/js/data.js` con una **Plantilla Demo sin PII** (para desplie
 ---
 
 ## 3. Historial de cambios
+
+### 2026-12-20 — Migración a Firebase Auth + Cloud Firestore con Cifrado E2EE (Spec 002)
+- Aprovisionado proyecto Firebase exclusivo `bitacora-barbell-app`, Web App `bitacora-barbell-web`, Auth (`Google Sign-In` + `Email/Password`) y Cloud Firestore Standard `(default)`.
+- Redactadas por `firestore-rules-author` y desplegadas las reglas `firestore.rules` con denegación por defecto, aislamiento por `uid` (`allow list: if false`) y validación estricta del sobre E2EE `barbell-vault-v1` en `create` y `update`.
+- Implementados `assets/js/firebase-config.js`, `assets/js/cloud-sync.js`, suite `tests/cloud-sync.test.js` y la UI de cuenta/migración/conflictos en `index.html`, `assets/css/custom.css` y `assets/js/main.js` (limpieza de datos privados al cerrar sesión y tolerancia offline).
+- Suite completa verificada en verde (`node --test tests/*.test.js`), Zero-PII verificado y cambios desplegados a GitHub Pages (`AndresAguiarMarmol/bitacora-barbell`).
 
 ### 2026-12-20 — Publicación segura Zero-PII en GitHub Pages (`bitacora-barbell`)
 - Exportados los datos financieros reales del usuario a un respaldo local excluido de Git (`barbell-datos-reales-20-12-2026.backup.json`) validado contra el esquema oficial.

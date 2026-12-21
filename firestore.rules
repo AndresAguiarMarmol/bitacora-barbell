@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Bitácora Estrategia Barbell (Zero-Knowledge E2EE)
+// ===============================================================
+//
+// Collection path: users/{userId}/barbell
+// Allowed Document ID: 'state' (single E2EE vault document per user)
+// Full Path: /databases/{database}/documents/users/{userId}/barbell/state
+//
+// Access Pattern:
+//   - Single-document operations only: get / onSnapshot(doc), setDoc (create/update), deleteDoc.
+//   - No collection list queries, no public access, no cross-user access, no plaintext financial data.
+//
+// Fields (ALL required, NO extraneous fields permitted):
+//   - encrypted: bool (required, must be true) - Enforces E2EE; blocks plaintext uploads.
+//   - schemaVersion: int (required, 1..10) - Application state schema version.
+//   - updatedAt: int (required, > 0) - Client epoch timestamp in ms (positive int allowed on update for explicit conflict overwrites).
+//   - clientId: string (required, length 1..64) - Ephemeral client identifier for echo deduplication.
+//   - vault: map (required, exact keys only) - Web Crypto AES-GCM-256 + PBKDF2-SHA256 envelope:
+//       - format: string (required, == 'barbell-vault-v1')
+//       - version: int (required, == 1)
+//       - kdf: string (required, == 'PBKDF2-SHA256')
+//       - iterations: int (required, 100000..1000000)
+//       - salt: string (required, base64, length 16..128)
+//       - iv: string (required, base64, length 12..64)
+//       - ciphertext: string (required, base64, length 16..900000)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated via Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check strict owner isolation against the path userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify a map contains the exact set of required keys (no missing, no extra keys)
+    function hasExactKeys(mapData, keys) {
+      return mapData is map
+        && mapData.keys().hasOnly(keys)
+        && mapData.keys().hasAll(keys);
+    }
+
+    // Verify a value is a string within inclusive length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen;
+    }
+
+    // Verify a value is an int within inclusive numeric bounds
+    function isValidIntRange(value, minVal, maxVal) {
+      return value is int
+        && value >= minVal
+        && value <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    // Validate the E2EE cryptographic envelope (barbell-vault-v1)
+    function isValidVaultEnvelope(vault) {
+      return hasExactKeys(vault, [
+          'format',
+          'version',
+          'kdf',
+          'iterations',
+          'salt',
+          'iv',
+          'ciphertext'
+        ])
+        && vault.format is string
+        && vault.format == 'barbell-vault-v1'
+        && vault.version is int
+        && vault.version == 1
+        && vault.kdf is string
+        && vault.kdf == 'PBKDF2-SHA256'
+        && isValidIntRange(vault.iterations, 100000, 1000000)
+        && isValidString(vault.salt, 16, 128)
+        && isValidString(vault.iv, 12, 64)
+        && isValidString(vault.ciphertext, 16, 900000);
+    }
+
+    // Validate the root E2EE state document (Zero-Knowledge enforcement)
+    function isValidBarbellState(data) {
+      return hasExactKeys(data, [
+          'encrypted',
+          'schemaVersion',
+          'updatedAt',
+          'clientId',
+          'vault'
+        ])
+        && data.encrypted is bool
+        && data.encrypted == true
+        && isValidIntRange(data.schemaVersion, 1, 10)
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && isValidString(data.clientId, 1, 64)
+        && isValidVaultEnvelope(data.vault);
+    }
+
+    // ===============================================================
+    // Document Rules
+    // ===============================================================
+
+    // Single authorized path: users/{userId}/barbell/state
+    match /users/{userId}/barbell/state {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidBarbellState(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidBarbellState(request.resource.data)
+        && request.resource.data.updatedAt is int
+        && request.resource.data.updatedAt > 0;
+      allow delete: if isOwner(userId);
+    }
+
+    // ===============================================================
+    // Default Deny — Reject all other paths and operations
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

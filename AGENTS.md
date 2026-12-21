@@ -31,10 +31,13 @@ Aplicación web local-first para gestionar, auditar y dar seguimiento a la **Est
 - **Tailwind CSS vía CDN:** Configurado en archivo externo `assets/js/tailwind-config.js` (sin scripts inline) con `darkMode: 'class'`.
 - **CSS personalizado:** `assets/css/custom.css` con variables `:root` (claro/oscuro), numerales tabulares, modo privacidad, `<dialog>` nativo, tablas responsivas y `@media print`.
 - **JavaScript Vanilla modular (sin compilación ni bundlers):**
-  - `assets/js/data.js`: Fuente única de la verdad (`BARBELL_BASE_STATE` y constantes de esquema).
+  - `assets/js/data.js`: Fuente única de la verdad (`BARBELL_BASE_STATE` demo Zero-PII y constantes de esquema).
   - `assets/js/barbell.js`: Lógica financiera pura, cálculos de métricas, mutaciones inmutables y exportación CSV (exportación dual navegador + Node para `node --test`).
   - `assets/js/security.js`: Sanitización, validación estricta de esquema JSON, protección contra Prototype Pollution, y cifrado/descifrado Web Crypto (`AES-GCM` + `PBKDF2`).
-  - `assets/js/main.js`: Hidratación segura del DOM (sin `innerHTML` inseguro), gráficos Chart.js, modales `<dialog>`, tema, privacidad, bóveda y consulta opcional de precio BTC desde Binance.
+  - `assets/js/firebase-config.js`: Configuración pública del Web App Firebase (`bitacora-barbell-app`).
+  - `assets/js/cloud-sync.js`: Sobres Zero-Knowledge E2EE para Firestore, resolución de conflictos y adaptador dinámico ESM sobre Firebase Web SDK v11.
+  - `assets/js/main.js`: Hidratación segura del DOM (sin `innerHTML` inseguro), gráficos Chart.js, modales `<dialog>`, tema, privacidad, bóveda, sincronización Firebase E2EE y consulta opcional de precio BTC desde Binance.
+- **Firebase (`firebase.json`, `.firebaserc`, `firestore.rules`, `firestore.indexes.json`):** Proyecto `bitacora-barbell-app`, Auth (Google + Email/Password) y Firestore Standard `(default)` con reglas E2EE estrictas por `uid`.
 - **Librerías CDN con SRI (versiones pineadas):** Chart.js y Lucide Icons.
 - **Pruebas nativas:** `node --test tests/*.test.js` (Node.js 22+).
 
@@ -44,7 +47,7 @@ Aplicación web local-first para gestionar, auditar y dar seguimiento a la **Est
 - **Prohibido `innerHTML` con datos de usuario o JSON importado:** Construir el DOM con `document.createElement` y `textContent`.
 - **Validar toda importación JSON:** Pasar por `validateStateSchema` y rechazar claves peligrosas (`__proto__`, `constructor`, `prototype`) y archivos > 1 MB.
 - **Privacidad Zero-PII en repositorio público (GitHub Pages):** El repositorio público `bitacora-barbell` jamás debe contener cuentas bancarias, IDs de órdenes, documentos DAP ni saldos personales reales. Los datos reales se gestionan exclusivamente en archivos locales excluidos en `.gitignore` (`*.backup.json`) e importados a la Bóveda cifrada AES-GCM del navegador.
-- **Red externa mínima:** Única llamada externa opcional permitida: `GET https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT` iniciada manualmente por el usuario. Nunca enviar datos de cartera fuera del navegador.
+- **Red externa controlada y E2EE en la nube:** Únicas conexiones permitidas en CSP: lectura opcional de `GET https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT` y servicios oficiales de Firebase (`Auth` + `Cloud Firestore`). Todo dato financiero enviado a Firestore DEBE viajar cifrado con `AES-GCM-256` (`barbell-vault-v1`), exigido también por `firestore.rules`.
 
 ---
 

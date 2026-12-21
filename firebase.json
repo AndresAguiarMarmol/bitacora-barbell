@@ -1,0 +1,21 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "location": "southamerica-west1"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Bitácora Estrategia Barbell",
+        "supportEmail": "andres.aguiar.marmol@gmail.com",
+        "authorizedRedirectUris": [
+          "https://bitacora-barbell-app.firebaseapp.com/__/auth/handler",
+          "https://andresaguiarmarmol.github.io/bitacora-barbell/",
+          "http://localhost:8080"
+        ]
+      }
+    }
+  }
+}
