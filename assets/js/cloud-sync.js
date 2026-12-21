@@ -96,18 +96,30 @@
     };
   }
 
-  function decideSyncResolution({ cloudDoc, localHasCustomData, localUpdatedAt, clientId }) {
+  function decideSyncResolution({
+    cloudDoc,
+    localHasCustomData = false,
+    localDirty = undefined,
+    localUpdatedAt = 0,
+    clientId = '',
+  }) {
+    // Si localDirty está definido, manda sobre localHasCustomData (evita falsos conflictos
+    // cuando localStorage solo guarda una copia previa descargada de Firebase)
+    const hasUnsyncedLocalChanges =
+      typeof localDirty === 'boolean' ? localDirty : Boolean(localHasCustomData);
+
     if (!cloudDoc) {
       return 'upload_local';
     }
     if (
       cloudDoc.clientId === clientId &&
       Number.isFinite(localUpdatedAt) &&
-      cloudDoc.updatedAt === localUpdatedAt
+      cloudDoc.updatedAt === localUpdatedAt &&
+      !hasUnsyncedLocalChanges
     ) {
       return 'noop';
     }
-    if (!localHasCustomData) {
+    if (!hasUnsyncedLocalChanges) {
       return 'load_cloud';
     }
     if (Number.isFinite(localUpdatedAt) && localUpdatedAt === cloudDoc.updatedAt) {
@@ -169,6 +181,9 @@
     const googleProvider = new authMod.GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+    // Completar resultado si venimos de signInWithRedirect en navegador móvil
+    authMod.getRedirectResult(auth).catch(() => {});
+
     function userStateRef(uid) {
       return fsMod.doc(db, 'users', uid, 'barbell', 'state');
     }
@@ -177,7 +192,20 @@
       auth,
       db,
       onAuthStateChanged: (cb) => authMod.onAuthStateChanged(auth, cb),
-      signInWithGoogle: () => authMod.signInWithPopup(auth, googleProvider),
+      async signInWithGoogle() {
+        try {
+          return await authMod.signInWithPopup(auth, googleProvider);
+        } catch (err) {
+          const code = err && err.code;
+          if (
+            code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            return authMod.signInWithRedirect(auth, googleProvider);
+          }
+          throw err;
+        }
+      },
       signInWithEmail: (email, password) =>
         authMod.signInWithEmailAndPassword(auth, email, password),
       signUpWithEmail: (email, password) =>

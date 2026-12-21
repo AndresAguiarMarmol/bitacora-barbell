@@ -17,6 +17,8 @@ Registro de todo lo que debe preservarse entre sesiones de trabajo: estructura d
   - **Valores posibles:** `"on"` | `"off"` (oculta/difumina montos monetarios y cantidades de criptoactivos en pantalla).
 - **Clave:** `barbell_autolock_minutes`
   - **Valores posibles:** Número entero de minutos (`5`, `10`, `15`, `30`, `0` para desactivar auto-bloqueo cuando la bóveda está activa; por defecto `10`).
+- **Clave:** `barbell_cloud_meta`
+  - **Contenido:** Metadatos no sensibles de sincronización `{ uid, updatedAt, dirty }` para distinguir caché descargada de la nube frente a ediciones offline reales y evitar falsos conflictos o datos desactualizados al recargar en móvil.
 
 ### B. Fuente única de datos (`BARBELL_BASE_STATE`)
 Definida en `assets/js/data.js` con una **Plantilla Demo sin PII** (para despliegue seguro en GitHub Pages HTTPS):
@@ -58,6 +60,12 @@ Definida en `assets/js/data.js` con una **Plantilla Demo sin PII** (para desplie
 ---
 
 ## 3. Historial de cambios
+
+### 2026-12-21 — Corrección de sincronización móvil E2EE y protección anti-sobrescritura Demo
+- Persistidos metadatos no sensibles (`barbell_cloud_meta`: `{ uid, updatedAt, dirty }`) para distinguir caché remota frente a ediciones offline reales y asegurar que la nube siempre mande al recargar o cambiar de dispositivo.
+- Blindado el guardado de clave en Bóveda (`formVaultConfig`) para verificar antes si existe un documento cifrado en Firestore y descifrarlo en lugar de sobrescribirlo con la Plantilla Demo.
+- Añadido fallback automático `signInWithRedirect` + `getRedirectResult` para navegadores móviles con popups bloqueados, botón manual **Descargar / Recargar datos desde Firebase**, actualización de `connect-src` en CSP y cache-busting `?v=20261221` en `index.html`.
+- Añadidas pruebas de regresión en `tests/cloud-sync.test.js` (21/21 en verde) y publicado en GitHub Pages.
 
 ### 2026-12-20 — Migración a Firebase Auth + Cloud Firestore con Cifrado E2EE (Spec 002)
 - Aprovisionado proyecto Firebase exclusivo `bitacora-barbell-app`, Web App `bitacora-barbell-web`, Auth (`Google Sign-In` + `Email/Password`) y Cloud Firestore Standard `(default)`.

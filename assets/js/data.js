@@ -19,6 +19,7 @@
   const THEME_STORAGE_KEY = 'theme';
   const PRIVACY_STORAGE_KEY = 'barbell_privacy_mode';
   const AUTOLOCK_STORAGE_KEY = 'barbell_autolock_minutes';
+  const CLOUD_META_STORAGE_KEY = 'barbell_cloud_meta';
   const SCHEMA_VERSION = 2;
   const BASE_SNAPSHOT_LABEL = 'Plantilla Demo (importa tu JSON personal)';
   const ITAU_ACCOUNT_REF = 'Cuenta Corriente';
@@ -108,6 +109,7 @@
     THEME_STORAGE_KEY,
     PRIVACY_STORAGE_KEY,
     AUTOLOCK_STORAGE_KEY,
+    CLOUD_META_STORAGE_KEY,
     SCHEMA_VERSION,
     BASE_SNAPSHOT_LABEL,
     ITAU_ACCOUNT_REF,

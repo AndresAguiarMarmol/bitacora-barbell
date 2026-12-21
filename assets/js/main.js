@@ -126,6 +126,34 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Metadatos no sensibles de sincronización (evita falsos conflictos en recarga móvil)
+  // ---------------------------------------------------------------------------
+  function readCloudMeta() {
+    const raw = SEC.safeStorageGet(window.localStorage, DATA.CLOUD_META_STORAGE_KEY);
+    if (!raw) return { uid: null, updatedAt: 0, dirty: false };
+    const parsed = SEC.parseJsonSafely(raw);
+    if (!parsed.ok || !parsed.data || typeof parsed.data !== 'object') {
+      return { uid: null, updatedAt: 0, dirty: false };
+    }
+    return {
+      uid: typeof parsed.data.uid === 'string' ? parsed.data.uid : null,
+      updatedAt: Number.isFinite(parsed.data.updatedAt) ? parsed.data.updatedAt : 0,
+      dirty: Boolean(parsed.data.dirty),
+    };
+  }
+
+  function writeCloudMeta(patch) {
+    const prev = readCloudMeta();
+    const next = {
+      uid: patch.uid !== undefined ? patch.uid : prev.uid,
+      updatedAt: patch.updatedAt !== undefined ? patch.updatedAt : prev.updatedAt,
+      dirty: patch.dirty !== undefined ? patch.dirty : prev.dirty,
+    };
+    SEC.safeStorageSet(window.localStorage, DATA.CLOUD_META_STORAGE_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  // ---------------------------------------------------------------------------
   // Persistencia local + sincronización E2EE en Cloud Firestore
   // ---------------------------------------------------------------------------
   function setCloudSyncPill(mode, textOverride) {
@@ -167,6 +195,7 @@
       lastCloudUpdatedAt = nowMs;
       await cloudClient.writeStateDoc(currentUser.uid, cloudDoc);
       SEC.safeStorageSet(window.localStorage, DATA.STORAGE_KEY, JSON.stringify(envelope));
+      writeCloudMeta({ uid: currentUser.uid, updatedAt: nowMs, dirty: false });
       setCloudSyncPill('synced');
       updateAuthModalUi();
       return true;
@@ -196,7 +225,10 @@
     }, 450);
   }
 
-  function persistState({ skipCloud = false } = {}) {
+  function persistState({ skipCloud = false, markDirty = true } = {}) {
+    if (markDirty) {
+      writeCloudMeta({ dirty: true });
+    }
     persistQueue = persistQueue.then(async () => {
       let serialized;
       if (activeVaultPassphrase && SEC.isWebCryptoAvailable()) {
@@ -1204,6 +1236,11 @@
   async function applyRemoteCloudDoc(cloudDoc, { silent = false } = {}) {
     lastCloudUpdatedAt = cloudDoc.updatedAt;
     SEC.safeStorageSet(window.localStorage, DATA.STORAGE_KEY, JSON.stringify(cloudDoc.vault));
+    writeCloudMeta({
+      uid: currentUser ? currentUser.uid : null,
+      updatedAt: cloudDoc.updatedAt,
+      dirty: false,
+    });
 
     if (activeVaultPassphrase && SEC.isWebCryptoAvailable()) {
       try {
@@ -1216,7 +1253,7 @@
         updateAuthModalUi();
         renderAll();
         if (!silent) showToast('Bitácora cifrada sincronizada desde Firebase.');
-        return;
+        return true;
       } catch (_e) {
         activeVaultPassphrase = null;
       }
@@ -1235,6 +1272,41 @@
         passInput.value = '';
         passInput.focus();
       }
+    }
+    return false;
+  }
+
+  async function pullLatestFromCloud({ showFeedback = true } = {}) {
+    if (!cloudClient || !currentUser) return false;
+    setCloudSyncPill('syncing');
+    try {
+      const rawRemote = await cloudClient.readStateDoc(currentUser.uid);
+      if (!rawRemote) {
+        setCloudSyncPill(activeVaultPassphrase ? 'synced' : 'needs_vault');
+        if (showFeedback) {
+          showToast(
+            'No hay todavía ningún respaldo cifrado en Firebase para esta cuenta. Sube tus datos desde tu PC o importa tu JSON.',
+            'warn'
+          );
+        }
+        return false;
+      }
+      const checked = CLOUD.validateCloudDocument(rawRemote);
+      if (!checked.ok) {
+        setCloudSyncPill('error');
+        if (showFeedback) showToast(checked.error, 'error');
+        return false;
+      }
+      const unlocked = await applyRemoteCloudDoc(checked.doc, { silent: !showFeedback });
+      if (!unlocked && showFeedback) {
+        showToast('Datos descargados desde Firebase. Ingresa tu PIN de Bóveda para descifrarlos.');
+      }
+      return true;
+    } catch (_err) {
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      setCloudSyncPill(isOffline ? 'offline' : 'error');
+      if (showFeedback) showToast('Error al leer desde Firebase. Verifica tu conexión.', 'error');
+      return false;
     }
   }
 
@@ -1291,6 +1363,7 @@
         lockedVaultEnvelope = null;
         lastCloudUpdatedAt = 0;
         SEC.safeStorageRemove(window.localStorage, DATA.STORAGE_KEY);
+        SEC.safeStorageRemove(window.localStorage, DATA.CLOUD_META_STORAGE_KEY);
         state = DATA.createBaseState();
         const lockScreen = document.getElementById('vaultLockScreen');
         if (lockScreen) lockScreen.hidden = true;
@@ -1314,10 +1387,18 @@
         if (checked.ok) validRemote = checked.doc;
       }
 
+      const meta = readCloudMeta();
+      const sameUserMeta = meta.uid === currentUser.uid;
+      const effectiveLocalUpdatedAt = sameUserMeta ? meta.updatedAt : lastCloudUpdatedAt;
+      const effectiveDirty = sameUserMeta
+        ? meta.dirty
+        : (meta.dirty && hasLocalCustomData());
+
       const decision = CLOUD.decideSyncResolution({
         cloudDoc: validRemote,
         localHasCustomData: hasLocalCustomData(),
-        localUpdatedAt: lastCloudUpdatedAt,
+        localDirty: effectiveDirty,
+        localUpdatedAt: effectiveLocalUpdatedAt,
         clientId,
       });
 
@@ -1325,9 +1406,15 @@
         await applyRemoteCloudDoc(validRemote);
         startCloudSubscription(currentUser.uid);
       } else if (decision === 'ask_conflict') {
-        pendingConflictCloudDoc = validRemote;
-        const conflictDialog = document.getElementById('cloudConflictModal');
-        if (conflictDialog) conflictDialog.showModal();
+        // Si la bóveda local aún está bloqueada, priorizar siempre la nube para no sobrescribir con Demo
+        if (lockedVaultEnvelope && !activeVaultPassphrase) {
+          await applyRemoteCloudDoc(validRemote);
+          startCloudSubscription(currentUser.uid);
+        } else {
+          pendingConflictCloudDoc = validRemote;
+          const conflictDialog = document.getElementById('cloudConflictModal');
+          if (conflictDialog) conflictDialog.showModal();
+        }
       } else if (decision === 'upload_local') {
         if (activeVaultPassphrase) {
           await pushStateToCloudNow();
@@ -1337,12 +1424,17 @@
           updateAuthModalUi();
           startCloudSubscription(currentUser.uid);
           showToast(
-            'Sesión iniciada. Abre "Cuenta" o "Bóveda" para definir tu PIN E2EE y migrar tus datos a Firebase.',
+            'Sesión iniciada. Abre "Cuenta" para migrar tu respaldo JSON o definir tu PIN E2EE.',
             'warn'
           );
         }
       } else {
-        setCloudSyncPill('synced');
+        // Aunque el timestamp coincida, sincronizar el sobre si seguimos bloqueados
+        if (validRemote && !activeVaultPassphrase) {
+          await applyRemoteCloudDoc(validRemote, { silent: true });
+        } else {
+          setCloudSyncPill('synced');
+        }
         startCloudSubscription(currentUser.uid);
       }
     } catch (_err) {
@@ -1627,13 +1719,50 @@
       }
 
       SEC.safeStorageSet(window.localStorage, DATA.AUTOLOCK_STORAGE_KEY, autoLock);
+      const shouldForceUpload = pendingCloudUploadAfterVault || readCloudMeta().dirty;
+
+      // Seguridad crítica: si hay sesión activa y NO estamos subiendo explícitamente cambios locales,
+      // verificar si Firestore ya contiene datos cifrados para NO sobrescribirlos con la Plantilla Demo
+      if (currentUser && cloudClient && !shouldForceUpload) {
+        try {
+          const rawRemote = await cloudClient.readStateDoc(currentUser.uid);
+          const checked = rawRemote ? CLOUD.validateCloudDocument(rawRemote) : { ok: false };
+          if (checked.ok) {
+            try {
+              const decrypted = await SEC.decryptVaultPayload(checked.doc.vault, pass);
+              state = decrypted;
+              activeVaultPassphrase = pass;
+              lockedVaultEnvelope = null;
+              lastCloudUpdatedAt = checked.doc.updatedAt;
+              SEC.safeStorageSet(window.localStorage, DATA.STORAGE_KEY, JSON.stringify(checked.doc.vault));
+              writeCloudMeta({ uid: currentUser.uid, updatedAt: checked.doc.updatedAt, dirty: false });
+              updateVaultUiIndicators();
+              updateAuthModalUi();
+              resetAutoLockTimer();
+              setCloudSyncPill('synced');
+              vaultModal.close('synced');
+              renderAll();
+              showToast('Datos reales descifrados y cargados desde Firebase.');
+              return;
+            } catch (_decryptErr) {
+              errEl.textContent =
+                'Ya existe una bitácora cifrada en Firebase con otra clave. Ingresa el mismo PIN usado en tu otro dispositivo para descargarla (no se sobrescribió la nube).';
+              errEl.hidden = false;
+              return;
+            }
+          }
+        } catch (_netErr) {
+          // Si no hay conexión, continuar con bóveda local
+        }
+      }
+
       activeVaultPassphrase = pass;
-      await persistState({ skipCloud: true });
+      await persistState({ skipCloud: true, markDirty: shouldForceUpload });
       updateVaultUiIndicators();
       updateAuthModalUi();
       resetAutoLockTimer();
       vaultModal.close('saved');
-      if (currentUser && (pendingCloudUploadAfterVault || cloudClient)) {
+      if (currentUser && cloudClient) {
         pendingCloudUploadAfterVault = false;
         const ok = await pushStateToCloudNow();
         if (ok) {
@@ -1738,6 +1867,12 @@
       }
     });
 
+    document.getElementById('btnPullFromCloud').addEventListener('click', async () => {
+      if (!currentUser) return;
+      authModal.close('pull');
+      await pullLatestFromCloud({ showFeedback: true });
+    });
+
     document.getElementById('btnMigrateLocalToCloud').addEventListener('click', async () => {
       if (!currentUser) return;
       if (!activeVaultPassphrase) {
@@ -1780,12 +1915,13 @@
           return;
         }
         state = validated.state;
+        writeCloudMeta({ dirty: true });
         renderAll();
         if (!activeVaultPassphrase) {
           promptVaultForCloudUpload();
           showToast('Datos validados. Define tu clave E2EE para cifrarlos y subirlos a Firebase.', 'warn');
         } else {
-          await persistState({ skipCloud: true });
+          await persistState({ skipCloud: true, markDirty: true });
           const ok = await pushStateToCloudNow();
           if (ok) {
             authModal.close('migrated');
@@ -1859,6 +1995,10 @@
         if (currentUser) setCloudSyncPill('synced');
         renderAll();
         showToast('Bóveda desbloqueada.');
+        // Tras desbloquear, verificar si existe una versión más reciente en Firestore
+        if (currentUser && cloudClient && !readCloudMeta().dirty) {
+          pullLatestFromCloud({ showFeedback: false });
+        }
       } catch (err) {
         errEl.textContent = err.message || 'Clave incorrecta.';
         errEl.hidden = false;

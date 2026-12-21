@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://api.binance.com https://*.googleapis.com https://*.firebaseio.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com; frame-src 'self' https://bitacora-barbell-app.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://api.binance.com https://*.googleapis.com https://*.firebaseio.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://bitacora-barbell-app.firebaseapp.com https://apis.google.com; frame-src 'self' https://bitacora-barbell-app.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self';">
   <title>Bitácora Estrategia Barbell — Itaú &amp; Binance</title>
 
   <!-- Google Fonts: Inter -->
@@ -22,15 +22,15 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
   <!-- Estilos propios -->
-  <link rel="stylesheet" href="assets/css/custom.css">
+  <link rel="stylesheet" href="assets/css/custom.css?v=20261221">
 
   <!-- Módulos de aplicación (orden estricto de dependencias) -->
-  <script src="assets/js/data.js" defer></script>
-  <script src="assets/js/security.js" defer></script>
-  <script src="assets/js/barbell.js" defer></script>
-  <script src="assets/js/firebase-config.js" defer></script>
-  <script src="assets/js/cloud-sync.js" defer></script>
-  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/data.js?v=20261221" defer></script>
+  <script src="assets/js/security.js?v=20261221" defer></script>
+  <script src="assets/js/barbell.js?v=20261221" defer></script>
+  <script src="assets/js/firebase-config.js?v=20261221" defer></script>
+  <script src="assets/js/cloud-sync.js?v=20261221" defer></script>
+  <script src="assets/js/main.js?v=20261221" defer></script>
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -684,7 +684,10 @@
         </div>
 
         <div class="flex flex-col gap-2">
-          <button type="button" id="btnMigrateLocalToCloud" class="btn btn-primary w-full py-2 px-4 text-xs">
+          <button type="button" id="btnPullFromCloud" class="btn btn-primary w-full py-2 px-4 text-xs">
+            Descargar / Recargar datos desde Firebase
+          </button>
+          <button type="button" id="btnMigrateLocalToCloud" class="btn btn-secondary w-full py-2 px-4 text-xs">
             Subir estado actual cifrado a Firebase
           </button>
           <label class="btn btn-accent-outline w-full py-2 px-4 text-xs">

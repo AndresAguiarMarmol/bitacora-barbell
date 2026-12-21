@@ -87,6 +87,31 @@ test('RF-28, RF-29: decideSyncResolution distingue nube vacía, carga remota, co
     }),
     'noop'
   );
+
+  // Regresión móvil: caché local previa descargada de Firebase (localDirty = false)
+  // SIEMPRE debe priorizar la versión más reciente de Firestore sin pedir conflicto falso
+  assert.equal(
+    cloud.decideSyncResolution({
+      cloudDoc: { updatedAt: 3000, clientId: 'pc-escritorio' },
+      localHasCustomData: true,
+      localDirty: false,
+      localUpdatedAt: 2000,
+      clientId: 'celular-andres',
+    }),
+    'load_cloud'
+  );
+
+  // Solo pide conflicto si hubo edición local offline real (localDirty = true)
+  assert.equal(
+    cloud.decideSyncResolution({
+      cloudDoc: { updatedAt: 3000, clientId: 'pc-escritorio' },
+      localHasCustomData: true,
+      localDirty: true,
+      localUpdatedAt: 2000,
+      clientId: 'celular-andres',
+    }),
+    'ask_conflict'
+  );
 });
 
 test('RF-22: mapFirebaseAuthError traduce errores técnicos a mensajes accionables en español', () => {
